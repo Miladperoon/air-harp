@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>چنگ هوایی</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap');
+html,body{margin:0;height:100%;overflow:hidden;background:#101c2e;color:#f3f7ff;font-family:Vazirmatn,Tahoma,sans-serif}
+canvas{display:block;width:100%;height:100%}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:460px;margin:auto;line-height:2}
+h1{font-size:2.4rem;margin:0;color:#ffd58a}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 18px;background:#ffd58a;color:#101c2e;cursor:pointer}
+#bar{position:fixed;bottom:12px;right:12px;left:12px;display:none;gap:8px;align-items:center;flex-wrap:wrap}
+#msg{background:#101c2ecc;padding:4px 10px;border-radius:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="intro">
+  <h1>چنگ هوایی</h1>
+  <p>با هر دو دست، شست و اشاره رو به هم بچسبون و دست‌ها رو از هم دور کن تا سیم ساخته بشه. انگشت‌ها رو باز کن تا سیم همون‌جا بمونه. بعد با نوک انگشت بهش ضربه بزن.<br>سیم بلندتر صدای بم‌تر داره.</p>
+  <button id="go">روشن کردن دوربین</button>
+  <p id="err" role="alert"></p>
+</div>
+<div id="bar">
+  <button id="undo">حذف آخرین سیم</button>
+  <button id="clear">پاک کردن همه</button>
+  <span id="msg"></span>
+</div>
+<video id="v" playsinline muted hidden></video>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d'), video = $('v');
+const VER = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+// 24 notes: C D Eb G Ab, starting at C2
+const NAMES = ['C','D','E♭','G','A♭'], STEPS = [0,2,3,7,8];
+const NOTES = Array.from({length:24}, (_,i) => ({
+  name: NAMES[i%5] + (2 + Math.floor(i/5)),
+  f: 65.41 * 2 ** ((Math.floor(i/5)*12 + STEPS[i%5]) / 12)
+}));
+
+let ac, out, landmarker, W, H, lastT = -1, draft = null, strings = [], hands = [];
+const cache = new Map(), prevTips = new Map(), pinched = [false,false];
+
+function resize(){
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  cv.width = W*d; cv.height = H*d;
+  g.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize', resize); resize();
+
+// Karplus-Strong plucked string
+function pluckBuffer(n, bright){
+  const key = n + ':' + bright;
+  if (cache.has(key)) return cache.get(key);
+  const sr = ac.sampleRate, len = sr*2.5|0;
+  const buf = ac.createBuffer(1,len,sr), d = buf.getChannelData(0);
+  const period = sr / NOTES[n].f - 0.5, N = Math.floor(period), frac = period - N;
+  let low = 0;
+  for (let i=0;i<=N;i++){
+    low += (0.25 + bright*0.25) * (Math.random()*2-1 - low);
+    d[i] = low;
+  }
+  for (let i=N+1;i<len;i++){
+    const a = d[i-N]*(1-frac) + d[i-N-1]*frac;
+    const b = d[i-N-1]*(1-frac) + d[Math.max(0,i-N-2)]*frac;
+    d[i] = 0.498*(a+b);
+  }
+  let peak = 0;
+  for (let i=0;i<len;i++) peak = Math.max(peak, Math.abs(d[i]));
+  for (let i=0;i<len;i++) d[i] *= Math.min(1,(len-i)/(sr*0.3)) / (peak||1);
+  cache.set(key, buf);
+  return buf;
+}
+
+function play(s, speed){
+  const power = Math.min(1, speed/2000);
+  const src = ac.createBufferSource(), vol = ac.createGain();
+  src.buffer = pluckBuffer(s.n, Math.round(power*3));
+  vol.gain.value = 0.2 + power*0.6;
+  src.connect(vol).connect(out);
+  src.start();
+  s.hit = performance.now();
+}
+
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const noteFor = len => Math.max(0, Math.min(23,
+  Math.round((1 - (len-60) / (Math.hypot(W,H)*0.75 - 60)) * 23)));
+
+function crosses(p,q,a,b){
+  const side = (o,u,v) => (u.x-o.x)*(v.y-o.y) - (u.y-o.y)*(v.x-o.x);
+  return side(a,b,p)*side(a,b,q) < 0 && side(p,q,a)*side(p,q,b) < 0;
+}
+
+function update(result, now){
+  const s = Math.max(W/video.videoWidth, H/video.videoHeight);
+  const vw = video.videoWidth*s, vh = video.videoHeight*s;
+  hands = result.landmarks.map(lm => lm.map(p => ({
+    x: (W-vw)/2 + (1-p.x)*vw, y: (H-vh)/2 + p.y*vh
+  })));
+  // keep hand order stable: left on screen first
+  hands.sort((a,b) => a[0].x - b[0].x);
+
+  const pins = hands.map((h,i) => {
+    const ratio = dist(h[4],h[8]) / (dist(h[0],h[9]) || 1);
+    pinched[i] = ratio < (pinched[i] ? 0.45 : 0.28);
+    return pinched[i] ? {x:(h[4].x+h[8].x)/2, y:(h[4].y+h[8].y)/2} : null;
+  });
+
+  if (pins.length === 2 && pins[0] && pins[1]){
+    draft = {a:pins[0], b:pins[1]};
+    draft.n = noteFor(dist(draft.a, draft.b));
+  } else if (draft){
+    if (dist(draft.a,draft.b) > 60){
+      strings.push({...draft, born:now, hit:0, last:0});
+      if (strings.length > 12) strings.shift();
+    }
+    draft = null;
+  }
+
+  const seen = new Set();
+  hands.forEach((h,i) => {
+    for (const t of [8,12,16,20]){
+      const key = i+'-'+t, cur = h[t], old = prevTips.get(key);
+      seen.add(key);
+      prevTips.set(key, {x:cur.x, y:cur.y, time:now});
+      if (!old || draft || pinched[i] || now-old.time > 200) continue;
+      const speed = dist(old,cur) / Math.max(1, now-old.time) * 1000;
+      if (speed > 3000 && dist(old,cur) > W/3) continue; // hands swapped
+      for (const st of strings){
+        if (now-st.born > 400 && now-st.last > 140 && crosses(old,cur,st.a,st.b)){
+          st.last = now;
+          play(st, speed);
+        }
+      }
+    }
+  });
+  for (const k of prevTips.keys()) if (!seen.has(k)) prevTips.delete(k);
+}
+
+function drawString(st, now){
+  const age = st.hit ? (now-st.hit)/1000 : 9;
+  const amp = age < 2 ? 16*Math.exp(-age*3) : 0;
+  const dx = st.b.x-st.a.x, dy = st.b.y-st.a.y, len = Math.hypot(dx,dy) || 1;
+  const off = amp*Math.sin(now/12);
+  const mx = (st.a.x+st.b.x)/2, my = (st.a.y+st.b.y)/2;
+  g.strokeStyle = `hsl(${35 + st.n*8} 100% ${72 + amp}%)`;
+  g.shadowColor = g.strokeStyle;
+  g.shadowBlur = 8 + amp;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(st.a.x, st.a.y);
+  g.quadraticCurveTo(mx - dy/len*off*2, my + dx/len*off*2, st.b.x, st.b.y);
+  g.stroke();
+  g.shadowBlur = 0;
+  g.fillStyle = '#fff';
+  g.font = '700 15px Vazirmatn, Tahoma';
+  g.fillText(NOTES[st.n].name, mx, my-10);
+}
+
+function frame(){
+  const now = performance.now();
+  if (video.readyState >= 2 && video.currentTime !== lastT){
+    lastT = video.currentTime;
+    update(landmarker.detectForVideo(video, now), now);
+  }
+  g.clearRect(0,0,W,H);
+  if (video.videoWidth){
+    const s = Math.max(W/video.videoWidth, H/video.videoHeight);
+    const vw = video.videoWidth*s, vh = video.videoHeight*s;
+    g.save(); g.translate(W,0); g.scale(-1,1);
+    g.drawImage(video, (W-vw)/2, (H-vh)/2, vw, vh);
+    g.restore();
+  }
+  for (const st of strings) drawString(st, now);
+  if (draft) drawString(draft, now);
+  g.fillStyle = '#7dffb0';
+  for (const h of hands) for (const p of h){
+    g.beginPath(); g.arc(p.x,p.y,4,0,7); g.fill();
+  }
+  $('msg').textContent = hands.length ? `دست‌ها: ${hands.length} | سیم‌ها: ${strings.length}` : 'دست‌هات رو جلوی دوربین بیار';
+  requestAnimationFrame(frame);
+}
+
+$('undo').onclick = () => strings.pop();
+$('clear').onclick = () => strings = [];
+
+$('go').onclick = async () => {
+  const btn = $('go'), err = $('err');
+  btn.disabled = true; err.textContent = '';
+  let stream, step = 'camera';
+  try {
+    ac ||= new AudioContext();
+    ac.resume();
+    if (!out){ out = ac.createDynamicsCompressor(); out.connect(ac.destination); }
+    btn.textContent = 'منتظر اجازه‌ی دوربین…';
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:640, height:480}});
+    video.srcObject = stream;
+    await video.play();
+    step = 'model';
+    btn.textContent = 'در حال دانلود مدل تشخیص دست…';
+    const {HandLandmarker, FilesetResolver} = await import(VER + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(VER + '/wasm');
+    landmarker = await HandLandmarker.createFromOptions(files, {
+      baseOptions:{modelAssetPath:MODEL, delegate:'GPU'}, runningMode:'VIDEO', numHands:2
+    });
+    $('intro').hidden = true;
+    $('bar').style.display = 'flex';
+    frame();
+  } catch (e) {
+    console.error(e);
+    stream?.getTracks().forEach(t => t.stop());
+    err.textContent = step === 'camera'
+      ? 'دوربین باز نشد. اجازه‌ی دوربین رو بده و فایل رو با Chrome یا Edge باز کن.'
+      : 'مدل تشخیص دست دانلود نشد. اینترنت یا VPN رو چک کن و دوباره بزن.';
+    btn.disabled = false;
+    btn.textContent = 'دوباره امتحان کن';
+  }
+};
+</script>
+</body>
+</html>
