@@ -2,226 +2,370 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>چنگ هوایی</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap');
-html,body{margin:0;height:100%;overflow:hidden;background:#101c2e;color:#f3f7ff;font-family:Vazirmatn,Tahoma,sans-serif}
-canvas{display:block;width:100%;height:100%}
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:460px;margin:auto;line-height:2}
-h1{font-size:2.4rem;margin:0;color:#ffd58a}
-button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 18px;background:#ffd58a;color:#101c2e;cursor:pointer}
-#bar{position:fixed;bottom:12px;right:12px;left:12px;display:none;gap:8px;align-items:center;flex-wrap:wrap}
-#msg{background:#101c2ecc;padding:4px 10px;border-radius:8px}
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;800&display=swap');
+:root{--a:#7ce7ff;--b:#b78bff;--bg:#0b1026}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:#fff;font-family:Vazirmatn,Tahoma,sans-serif}
+.screen{position:fixed;inset:0;overflow:auto;padding:24px 16px;background:radial-gradient(circle at 15% 15%,color-mix(in srgb,var(--a) 55%,transparent),transparent 40%),radial-gradient(circle at 90% 75%,color-mix(in srgb,var(--b) 65%,transparent),transparent 45%),var(--bg)}
+.wrap{max-width:430px;margin:auto}
+.glass{background:linear-gradient(135deg,#ffffff2b,#ffffff0a);border:1px solid #ffffff40;border-radius:24px;padding:18px;margin-bottom:14px;backdrop-filter:blur(16px);box-shadow:0 10px 30px #0005}
+h1{margin:0 0 6px;font-size:2rem;background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{margin:0 0 10px;font-size:1.1rem}
+p{line-height:2;margin:0}
+button,select{font:inherit;color:#fff;background:#ffffff1c;border:1px solid #ffffff45;border-radius:16px;padding:11px 16px;cursor:pointer}
+.menu button{display:block;width:100%;text-align:right;margin:9px 0;font-weight:800}
+.on{background:linear-gradient(90deg,var(--a),var(--b))!important;color:#0b1026!important;font-weight:800}
+.grid{display:flex;flex-wrap:wrap;gap:8px}
+label{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:.9rem}
+label span{width:105px}
+input[type=range]{flex:1;accent-color:var(--a)}
+#cam,#cv{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;transform:scaleX(-1)}
+#ticker{position:fixed;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;height:50px;overflow:hidden;border-radius:18px;background:linear-gradient(135deg,#ffffff30,#00000040);border:1px solid #ffffff40}
+.note{position:absolute;top:7px;left:100%;direction:ltr;padding:2px 12px;border-radius:12px;font-weight:800;border:1px solid #ffffff66;white-space:nowrap;animation:run 5s linear forwards}
+@keyframes run{to{left:-90px}}
+#bar{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:8px;right:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#bar button{background:#0b1026b0;padding:8px 12px;font-size:.85rem}
+#bar .rec{background:#e0315b!important}
+#hint{position:fixed;top:64px;left:0;right:0;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none}
+#save{position:fixed;top:100px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:8px 16px;border-radius:12px;white-space:nowrap}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="intro">
-  <h1>چنگ هوایی</h1>
-  <p>با هر دو دست، شست و اشاره رو به هم بچسبون و دست‌ها رو از هم دور کن تا سیم ساخته بشه. انگشت‌ها رو باز کن تا سیم همون‌جا بمونه. بعد با نوک انگشت بهش ضربه بزن.<br>سیم بلندتر صدای بم‌تر داره.</p>
-  <button id="go">روشن کردن دوربین</button>
-  <p id="err" role="alert"></p>
+<div id="play" hidden>
+  <video id="cam" playsinline muted></video>
+  <canvas id="cv"></canvas>
+  <div id="ticker"></div>
+  <div id="hint"></div>
+  <a id="save" hidden></a>
+  <div id="bar">
+    <button id="recA">🎙 ضبط صدا</button>
+    <button id="recV">🎥 ضبط ویدیو</button>
+    <button id="undo">↩ حذف سیم</button>
+    <button id="clear">🗑 همه</button>
+    <button id="home">☰ منو</button>
+  </div>
 </div>
-<div id="bar">
-  <button id="undo">حذف آخرین سیم</button>
-  <button id="clear">پاک کردن همه</button>
-  <span id="msg"></span>
-</div>
-<video id="v" playsinline muted hidden></video>
+
+<section class="screen" id="menu"><div class="wrap">
+  <div class="glass"><h1>چنگ هوایی ✨</h1>
+    <p>فکر می‌کنی از موسیقی هیچی سرت نمی‌شه؟ 🤫 دست‌هات رو بالا بیار؛ با خلاقیت خودت و اپلیکیشن پیشرفته‌ی من، استعداد خاموشت رو بیدار کن.</p></div>
+  <div class="glass menu">
+    <button id="start" class="on">▶ شروع</button>
+    <button data-go="sound">🎼 ساز و صدا</button>
+    <button data-go="theme">🎨 تم</button>
+    <button data-go="about">👤 درباره من</button>
+    <p id="status"></p>
+  </div>
+</div></section>
+
+<section class="screen" id="sound" hidden><div class="wrap">
+  <div class="glass"><h2>🎻 انتخاب ساز</h2><div class="grid" id="insts"></div></div>
+  <div class="glass"><h2>🎚 تنظیمات پیشرفته</h2>
+    <div class="grid" id="presets"></div><div id="sliders"></div>
+    <button id="test">🔊 تست صدا</button></div>
+  <button data-go="menu">بازگشت</button>
+</div></section>
+
+<section class="screen" id="theme" hidden><div class="wrap">
+  <div class="glass"><h2>🎨 تم آماده</h2><div class="grid" id="themes"></div></div>
+  <div class="glass">
+    <label><span>رنگ اول</span><input type="color" id="ca"></label>
+    <label><span>رنگ دوم</span><input type="color" id="cb"></label>
+    <label><span>پس‌زمینه</span><input type="color" id="cbg"></label>
+    <label><span>جرقه‌ها</span><input type="range" id="sparks" min="0" max="40"></label>
+    <label><span>ضخامت سیم</span><input type="range" id="thick" min="1" max="5" step="0.5"></label>
+  </div>
+  <button data-go="menu">بازگشت</button>
+</div></section>
+
+<section class="screen" id="about" hidden><div class="wrap">
+  <div class="glass"><h2>👤 درباره من</h2><p>من Miladperoon هستم. این برنامه رو ساختم تا هرکسی، حتی بدون دونستن موسیقی، لذت نواختن رو با دست خالی تجربه کنه.</p></div>
+  <button data-go="menu">بازگشت</button>
+</div></section>
 
 <script type="module">
-const $ = id => document.getElementById(id);
-const cv = $('c'), g = cv.getContext('2d'), video = $('v');
-const VER = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $=id=>document.getElementById(id);
+const video=$('cam'),cv=$('cv'),g=cv.getContext('2d');
+const VER='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-// 24 notes: C D Eb G Ab, starting at C2
-const NAMES = ['C','D','E♭','G','A♭'], STEPS = [0,2,3,7,8];
-const NOTES = Array.from({length:24}, (_,i) => ({
-  name: NAMES[i%5] + (2 + Math.floor(i/5)),
-  f: 65.41 * 2 ** ((Math.floor(i/5)*12 + STEPS[i%5]) / 12)
-}));
+/* settings */
+const S={inst:'harp',vol:80,pitch:0,sustain:100,e60:0,e250:0,e1k:0,e4k:0,e12k:0,cut:100,reverb:20,echo:0,ca:'#7ce7ff',cb:'#b78bff',cbg:'#0b1026',sparks:18,thick:2.5};
+try{Object.assign(S,JSON.parse(localStorage.getItem('harp')||'{}'))}catch{}
+const keep=()=>{try{localStorage.setItem('harp',JSON.stringify(S))}catch{}};
 
-let ac, out, landmarker, W, H, lastT = -1, draft = null, strings = [], hands = [];
-const cache = new Map(), prevTips = new Map(), pinched = [false,false];
+/* instruments: decay, brightness, seconds, detune */
+const INST={
+  harp:['چنگ',.996,.6,2.2,0], guitar:['گیتار',.994,.4,2,0], santur:['سنتور',.997,.95,2.4,.004],
+  tar:['تار',.992,.85,1.6,.003], setar:['سه‌تار',.993,1,1.5,0], qanun:['قانون',.995,.8,2,.002],
+  piano:['پیانو',0,0,2.2,0], kaman:['کمانچه',0,0,1.6,0], ney:['نی',0,0,1.6,0]
+};
+const NAMES=['C','D','E♭','G','A♭'],STEPS=[0,2,3,7,8];
+const freq=n=>65.41*2**((Math.floor(n/5)*12+STEPS[n%5])/12);
+const label=n=>NAMES[n%5]+(2+Math.floor(n/5));
 
+/* audio */
+let ac,input,master,bands,lowpass,wet,echoGain,recDest;
+const cache=new Map();
+function audio(){
+  if(ac){ac.resume();return}
+  ac=new AudioContext({latencyHint:'interactive'});
+  input=ac.createGain();
+  let node=input;
+  bands=[60,250,1000,4000,12000].map((f,i)=>{
+    const q=ac.createBiquadFilter();q.type=i==0?'lowshelf':i==4?'highshelf':'peaking';q.frequency.value=f;
+    node.connect(q);node=q;return q;
+  });
+  lowpass=ac.createBiquadFilter();node.connect(lowpass);
+  master=ac.createGain();
+  const comp=ac.createDynamicsCompressor();
+  lowpass.connect(master);
+  const rv=ac.createConvolver(),ir=ac.createBuffer(2,ac.sampleRate*1.4,ac.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**3}
+  rv.buffer=ir;wet=ac.createGain();lowpass.connect(rv).connect(wet).connect(master);
+  const dl=ac.createDelay(),fb=ac.createGain();dl.delayTime.value=.28;fb.gain.value=.35;
+  echoGain=ac.createGain();lowpass.connect(echoGain).connect(dl);dl.connect(fb).connect(dl);dl.connect(master);
+  master.connect(comp);comp.connect(ac.destination);
+  recDest=ac.createMediaStreamDestination();comp.connect(recDest);
+  apply();
+}
+function apply(){
+  if(!ac)return;
+  ['e60','e250','e1k','e4k','e12k'].forEach((k,i)=>bands[i].gain.value=+S[k]);
+  lowpass.frequency.value=300*60**(S.cut/100);
+  wet.gain.value=S.reverb/100*.6;echoGain.gain.value=S.echo/100*.7;master.gain.value=S.vol/100;
+}
+function buffer(n){
+  const key=S.inst+n;if(cache.has(key))return cache.get(key);
+  const [,decay,bright,sec,det]=INST[S.inst],sr=ac.sampleRate,len=sr*sec|0;
+  const b=ac.createBuffer(1,len,sr),d=b.getChannelData(0),f=freq(n);
+  if(decay){
+    for(const m of det?[1,1+det]:[1]){
+      const N=Math.max(2,Math.round(sr/(f*m)-.5)),ring=new Float32Array(N);
+      let low=0;for(let i=0;i<N;i++){low+=bright*(Math.random()*2-1-low);ring[i]=low}
+      for(let i=0,j=0;i<len;i++){const k=j+1==N?0:j+1,v=ring[j];d[i]+=v;ring[j]=decay*.5*(v+ring[k]);j=k}
+    }
+  }else{
+    const h={piano:[1,.5,.25,.12,.06],kaman:[1,.7,.55,.4,.3,.2],ney:[1,.15,.25,.05]}[S.inst];
+    for(let i=0;i<len;i++){
+      const t=i/sr,vib=S.inst=='piano'?0:.6*Math.sin(t*34);
+      let v=0;for(let k=0;k<h.length;k++)v+=h[k]*Math.sin((k+1)*(6.2832*f*t+vib));
+      if(S.inst=='ney')v+=(Math.random()-.5)*.15;
+      d[i]=v*(S.inst=='piano'?Math.exp(-t*2.2)*Math.min(1,t*300):Math.min(1,t*12));
+    }
+  }
+  let peak=0;for(let i=0;i<len;i++)peak=Math.max(peak,Math.abs(d[i]));
+  for(let i=0;i<len;i++)d[i]*=Math.min(1,(len-i)/(sr*.3))/(peak||1);
+  if(cache.size>60)cache.clear();
+  cache.set(key,b);return b;
+}
+function sound(n,power){
+  const src=ac.createBufferSource(),v=ac.createGain(),t=ac.currentTime;
+  src.buffer=buffer(n);src.playbackRate.value=2**(S.pitch/12);
+  v.gain.setValueAtTime(.25+power*.5,t);
+  v.gain.setTargetAtTime(0,t+src.buffer.duration*S.sustain/130,.15);
+  src.connect(v).connect(input);src.start();
+}
+
+/* UI */
+function go(id){for(const s of ['menu','sound','theme','about','play'])$(s).hidden=s!=id}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+function chips(box,items,pick,active){
+  for(const [key,text] of items){
+    const b=document.createElement('button');b.textContent=text;
+    if(key==active)b.className='on';
+    b.onclick=()=>{[...box.children].forEach(x=>x.className='');b.className='on';pick(key)};
+    box.append(b);
+  }
+}
+chips($('insts'),Object.entries(INST).map(([k,v])=>[k,v[0]]),k=>{S.inst=k;keep();audio();sound(12,.6);strings.forEach(s=>buffer(s.n))},S.inst);
+const SL=[['vol','بلندی',0,100],['pitch','زیر و بمی',-12,12],['sustain','کشش صدا',15,130],['e60','بیس ۶۰',-18,18],['e250','۲۵۰ هرتز',-18,18],['e1k','۱ کیلو',-18,18],['e4k','۴ کیلو',-18,18],['e12k','تیز ۱۲ کیلو',-18,18],['cut','فیلتر فرکانس',0,100],['reverb','طنین سالن',0,100],['echo','پژواک',0,100]];
+for(const [k,t,min,max] of SL){
+  const l=document.createElement('label');
+  l.innerHTML=`<span>${t}</span><input type="range" id="s_${k}" min="${min}" max="${max}">`;
+  $('sliders').append(l);
+  const r=l.lastChild;r.value=S[k];r.oninput=()=>{S[k]=+r.value;apply();keep()};
+}
+const flat={pitch:0,sustain:100,e60:0,e250:0,e1k:0,e4k:0,e12k:0,cut:100,reverb:20,echo:0};
+const PRE={'عادی':{},'سالن':{reverb:80},'رویایی':{reverb:70,echo:55,e12k:6},'بم':{pitch:-5,e60:10,e250:5,cut:75}};
+chips($('presets'),Object.keys(PRE).map(k=>[k,k]),k=>{Object.assign(S,flat,PRE[k]);for(const key in flat)$('s_'+key).value=S[key];apply();keep()});
+$('test').onclick=()=>{audio();[10,12,14,15].forEach((n,i)=>setTimeout(()=>sound(n,.6),i*180))};
+function paint(){
+  const st=document.documentElement.style;st.setProperty('--a',S.ca);st.setProperty('--b',S.cb);st.setProperty('--bg',S.cbg);
+  for(const k of ['ca','cb','cbg','sparks','thick'])$(k).value=S[k];
+  makeSprites();keep();
+}
+const TH={'شب':['#7ce7ff','#b78bff','#0b1026'],'غروب':['#ffb86b','#ff5fa2','#24102a'],'زمرد':['#6dffb0','#38c9ff','#06201c'],'طلا':['#ffe08a','#ff9d42','#1a1208']};
+chips($('themes'),Object.keys(TH).map(k=>[k,k]),k=>{[S.ca,S.cb,S.cbg]=TH[k];paint()});
+for(const k of ['ca','cb','cbg','sparks','thick'])$(k).oninput=e=>{S[k]=e.target.value;paint()};
+
+/* sparks */
+let sprites=[],parts=[];
+function makeSprites(){
+  sprites=[S.ca,S.cb,'#ffffff'].map(c=>{
+    const s=document.createElement('canvas');s.width=s.height=24;
+    const x=s.getContext('2d'),r=x.createRadialGradient(12,12,0,12,12,12);
+    r.addColorStop(0,'#fff');r.addColorStop(.25,c);r.addColorStop(1,c+'00');
+    x.fillStyle=r;x.fillRect(0,0,24,24);return s;
+  });
+}
+paint();
+
+/* hands and strings */
+let landmarker,W,H,strings=[],draft=null,hands=[],lastT=-1,cost=0,lastDet=0,lastFrame=0,looping=false;
+const prev=new Map(),pinch=[false,false];
 function resize(){
-  const d = devicePixelRatio || 1;
-  W = innerWidth; H = innerHeight;
-  cv.width = W*d; cv.height = H*d;
-  g.setTransform(d,0,0,d,0,0);
+  const d=Math.min(devicePixelRatio||1,1.25);
+  W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
 }
-addEventListener('resize', resize); resize();
-
-// Karplus-Strong plucked string
-function pluckBuffer(n, bright){
-  const key = n + ':' + bright;
-  if (cache.has(key)) return cache.get(key);
-  const sr = ac.sampleRate, len = sr*2.5|0;
-  const buf = ac.createBuffer(1,len,sr), d = buf.getChannelData(0);
-  const period = sr / NOTES[n].f - 0.5, N = Math.floor(period), frac = period - N;
-  let low = 0;
-  for (let i=0;i<=N;i++){
-    low += (0.25 + bright*0.25) * (Math.random()*2-1 - low);
-    d[i] = low;
-  }
-  for (let i=N+1;i<len;i++){
-    const a = d[i-N]*(1-frac) + d[i-N-1]*frac;
-    const b = d[i-N-1]*(1-frac) + d[Math.max(0,i-N-2)]*frac;
-    d[i] = 0.498*(a+b);
-  }
-  let peak = 0;
-  for (let i=0;i<len;i++) peak = Math.max(peak, Math.abs(d[i]));
-  for (let i=0;i<len;i++) d[i] *= Math.min(1,(len-i)/(sr*0.3)) / (peak||1);
-  cache.set(key, buf);
-  return buf;
-}
-
-function play(s, speed){
-  const power = Math.min(1, speed/2000);
-  const src = ac.createBufferSource(), vol = ac.createGain();
-  src.buffer = pluckBuffer(s.n, Math.round(power*3));
-  vol.gain.value = 0.2 + power*0.6;
-  src.connect(vol).connect(out);
-  src.start();
-  s.hit = performance.now();
-}
-
-const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
-const noteFor = len => Math.max(0, Math.min(23,
-  Math.round((1 - (len-60) / (Math.hypot(W,H)*0.75 - 60)) * 23)));
-
+addEventListener('resize',resize);resize();
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const noteFor=l=>Math.max(0,Math.min(23,Math.round((1-(l-60)/(Math.hypot(W,H)*.7-60))*23)));
 function crosses(p,q,a,b){
-  const side = (o,u,v) => (u.x-o.x)*(v.y-o.y) - (u.y-o.y)*(v.x-o.x);
-  return side(a,b,p)*side(a,b,q) < 0 && side(p,q,a)*side(p,q,b) < 0;
+  const s=(o,u,v)=>(u.x-o.x)*(v.y-o.y)-(u.y-o.y)*(v.x-o.x);
+  return s(a,b,p)*s(a,b,q)<0&&s(p,q,a)*s(p,q,b)<0;
 }
-
-function update(result, now){
-  const s = Math.max(W/video.videoWidth, H/video.videoHeight);
-  const vw = video.videoWidth*s, vh = video.videoHeight*s;
-  hands = result.landmarks.map(lm => lm.map(p => ({
-    x: (W-vw)/2 + (1-p.x)*vw, y: (H-vh)/2 + p.y*vh
-  })));
-  // keep hand order stable: left on screen first
-  hands.sort((a,b) => a[0].x - b[0].x);
-
-  const pins = hands.map((h,i) => {
-    const ratio = dist(h[4],h[8]) / (dist(h[0],h[9]) || 1);
-    pinched[i] = ratio < (pinched[i] ? 0.45 : 0.28);
-    return pinched[i] ? {x:(h[4].x+h[8].x)/2, y:(h[4].y+h[8].y)/2} : null;
-  });
-
-  if (pins.length === 2 && pins[0] && pins[1]){
-    draft = {a:pins[0], b:pins[1]};
-    draft.n = noteFor(dist(draft.a, draft.b));
-  } else if (draft){
-    if (dist(draft.a,draft.b) > 60){
-      strings.push({...draft, born:now, hit:0, last:0});
-      if (strings.length > 12) strings.shift();
-    }
-    draft = null;
+function pluck(st,speed,at,now){
+  sound(st.n,Math.min(1,speed/2000));st.hit=now;st.last=now;
+  for(let i=0;i<+S.sparks&&parts.length<180;i++){
+    const t=Math.random();
+    const p=i%2?at:{x:st.a.x+(st.b.x-st.a.x)*t,y:st.a.y+(st.b.y-st.a.y)*t};
+    parts.push({x:p.x,y:p.y,vx:(Math.random()-.5)*160,vy:(Math.random()-.7)*160,life:1,r:4+Math.random()*10,c:i%3});
   }
-
-  const seen = new Set();
-  hands.forEach((h,i) => {
-    for (const t of [8,12,16,20]){
-      const key = i+'-'+t, cur = h[t], old = prevTips.get(key);
-      seen.add(key);
-      prevTips.set(key, {x:cur.x, y:cur.y, time:now});
-      if (!old || draft || pinched[i] || now-old.time > 200) continue;
-      const speed = dist(old,cur) / Math.max(1, now-old.time) * 1000;
-      if (speed > 3000 && dist(old,cur) > W/3) continue; // hands swapped
-      for (const st of strings){
-        if (now-st.born > 400 && now-st.last > 140 && crosses(old,cur,st.a,st.b)){
-          st.last = now;
-          play(st, speed);
-        }
-      }
-    }
-  });
-  for (const k of prevTips.keys()) if (!seen.has(k)) prevTips.delete(k);
+  const el=document.createElement('div');el.className='note';el.textContent='♪ '+label(st.n);
+  el.style.background=`linear-gradient(135deg,hsl(${st.n*15} 90% 60% / .75),hsl(${st.n*15+60} 90% 65% / .3))`;
+  el.onanimationend=()=>el.remove();$('ticker').append(el);
 }
-
-function drawString(st, now){
-  const age = st.hit ? (now-st.hit)/1000 : 9;
-  const amp = age < 2 ? 16*Math.exp(-age*3) : 0;
-  const dx = st.b.x-st.a.x, dy = st.b.y-st.a.y, len = Math.hypot(dx,dy) || 1;
-  const off = amp*Math.sin(now/12);
-  const mx = (st.a.x+st.b.x)/2, my = (st.a.y+st.b.y)/2;
-  g.strokeStyle = `hsl(${35 + st.n*8} 100% ${72 + amp}%)`;
-  g.shadowColor = g.strokeStyle;
-  g.shadowBlur = 8 + amp;
-  g.lineWidth = 3;
+function update(res,now){
+  const k=Math.max(W/video.videoWidth,H/video.videoHeight),vw=video.videoWidth*k,vh=video.videoHeight*k;
+  hands=res.landmarks.map(l=>l.map(p=>({x:(W-vw)/2+(1-p.x)*vw,y:(H-vh)/2+p.y*vh}))).sort((a,b)=>a[0].x-b[0].x);
+  const pins=hands.map((h,i)=>{
+    pinch[i]=dist(h[4],h[8])/(dist(h[0],h[9])||1)<(pinch[i]?.45:.28);
+    return pinch[i]?{x:(h[4].x+h[8].x)/2,y:(h[4].y+h[8].y)/2}:null;
+  });
+  if(pins[0]&&pins[1]){
+    draft={a:pins[0],b:pins[1],hit:0,last:0};draft.n=noteFor(dist(draft.a,draft.b));
+  }else if(draft){
+    if(dist(draft.a,draft.b)>60){
+      strings.push({...draft,born:now});if(strings.length>12)strings.shift();
+      buffer(draft.n);
+    }
+    draft=null;
+  }
+  const seen=new Set();
+  hands.forEach((h,i)=>{for(const t of [8,12,16,20]){
+    const key=i+'-'+t,cur=h[t],old=prev.get(key);
+    seen.add(key);prev.set(key,{x:cur.x,y:cur.y,time:now});
+    if(!old||draft||pinch[i]||now-old.time>250||dist(old,cur)>W/2)continue;
+    const speed=dist(old,cur)/Math.max(1,now-old.time)*1000;
+    for(const s of strings)if(now-s.born>400&&now-s.last>140&&crosses(old,cur,s.a,s.b))pluck(s,speed,cur,now);
+  }});
+  for(const key of prev.keys())if(!seen.has(key))prev.delete(key);
+}
+function coil(st,now){
+  const dx=st.b.x-st.a.x,dy=st.b.y-st.a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+  const age=st.hit?(now-st.hit)/1000:9,amp=age<2?20*Math.exp(-age*3):0;
+  const steps=Math.min(220,len/3|0);
   g.beginPath();
-  g.moveTo(st.a.x, st.a.y);
-  g.quadraticCurveTo(mx - dy/len*off*2, my + dx/len*off*2, st.b.x, st.b.y);
-  g.stroke();
-  g.shadowBlur = 0;
-  g.fillStyle = '#fff';
-  g.font = '700 15px Vazirmatn, Tahoma';
-  g.fillText(NOTES[st.n].name, mx, my-10);
+  for(let i=0;i<=steps;i++){
+    const t=i/steps,o=Math.sin(t*len/12*6.2832)*3.5*Math.min(1,t*12,(1-t)*12)+Math.sin(t*Math.PI)*amp*Math.sin(now/14);
+    g.lineTo(st.a.x+dx*t+nx*o,st.a.y+dy*t+ny*o);
+  }
+  const col=st.n%2?S.cb:S.ca;
+  g.strokeStyle=col;g.globalAlpha=.18+amp/60;g.lineWidth=S.thick*5;g.stroke();
+  g.globalAlpha=.9;g.lineWidth=+S.thick;g.stroke();
+  g.strokeStyle='#fff';g.lineWidth=S.thick*.4;g.stroke();
+  g.globalAlpha=1;g.fillStyle='#fff';
+  for(const p of [st.a,st.b]){g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill()}
 }
-
-function frame(){
-  const now = performance.now();
-  if (video.readyState >= 2 && video.currentTime !== lastT){
-    lastT = video.currentTime;
-    update(landmarker.detectForVideo(video, now), now);
-  }
-  g.clearRect(0,0,W,H);
-  if (video.videoWidth){
-    const s = Math.max(W/video.videoWidth, H/video.videoHeight);
-    const vw = video.videoWidth*s, vh = video.videoHeight*s;
-    g.save(); g.translate(W,0); g.scale(-1,1);
-    g.drawImage(video, (W-vw)/2, (H-vh)/2, vw, vh);
-    g.restore();
-  }
-  for (const st of strings) drawString(st, now);
-  if (draft) drawString(draft, now);
-  g.fillStyle = '#7dffb0';
-  for (const h of hands) for (const p of h){
-    g.beginPath(); g.arc(p.x,p.y,4,0,7); g.fill();
-  }
-  $('msg').textContent = hands.length ? `دست‌ها: ${hands.length} | سیم‌ها: ${strings.length}` : 'دست‌هات رو جلوی دوربین بیار';
+function frame(now){
+  if($('play').hidden){looping=false;return}
   requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;
+  if(video.readyState>=2&&video.currentTime!==lastT&&now-lastDet>=cost*1.4){
+    lastT=video.currentTime;lastDet=now;
+    const t0=performance.now();
+    update(landmarker.detectForVideo(video,t0),t0);
+    cost=performance.now()-t0;
+  }
+  const clock=performance.now();
+  g.clearRect(0,0,W,H);
+  g.globalCompositeOperation='lighter';
+  for(const s of strings)coil(s,clock);
+  if(draft)coil(draft,clock);
+  parts=parts.filter(p=>(p.life-=dt*1.3)>0);
+  for(const p of parts){
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=90*dt;g.globalAlpha=p.life;
+    g.drawImage(sprites[p.c],p.x-p.r/2,p.y-p.r/2,p.r,p.r);
+  }
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  g.fillStyle=S.ca;
+  for(const h of hands)for(const i of [4,8,12,16,20]){g.beginPath();g.arc(h[i].x,h[i].y,5,0,7);g.fill()}
+  $('hint').textContent=hands.length?'':'دست‌هات رو جلوی دوربین بیار ✋';
+  if(recV)compose();
 }
 
-$('undo').onclick = () => strings.pop();
-$('clear').onclick = () => strings = [];
+/* recording */
+const rc=document.createElement('canvas'),rg=rc.getContext('2d');
+let recA=null,recV=null;
+function compose(){
+  const k=Math.max(W/video.videoWidth,H/video.videoHeight),vw=video.videoWidth*k,vh=video.videoHeight*k,q=rc.width/W;
+  rg.setTransform(-q,0,0,q,rc.width,0);rg.drawImage(video,(W-vw)/2,(H-vh)/2,vw,vh);
+  rg.setTransform(1,0,0,1,0,0);rg.drawImage(cv,0,0,rc.width,rc.height);
+}
+function record(stream,types,name,btn,done){
+  const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+  const r=new MediaRecorder(stream,type?{mimeType:type}:{}),chunks=[],text=btn.textContent;
+  r.ondataavailable=e=>chunks.push(e.data);
+  r.onstop=()=>{
+    const blob=new Blob(chunks,{type:r.mimeType}),a=$('save');
+    a.href=URL.createObjectURL(blob);
+    a.download=name+'.'+(r.mimeType.includes('mp4')?(name=='sound'?'m4a':'mp4'):'webm');
+    a.textContent='⬇ دانلود '+a.download;a.hidden=false;a.click();
+    btn.textContent=text;btn.className='';done();
+  };
+  r.start(1000);btn.textContent='⏹ پایان ضبط';btn.className='rec';
+  return r;
+}
+$('recA').onclick=()=>{
+  if(recA)return recA.stop();
+  recA=record(recDest.stream,['audio/mp4','audio/webm;codecs=opus'],'sound',$('recA'),()=>recA=null);
+};
+$('recV').onclick=()=>{
+  if(recV)return recV.stop();
+  const q=Math.min(1,960/Math.max(W,H));rc.width=W*q&~1;rc.height=H*q&~1;compose();
+  const s=new MediaStream([...rc.captureStream(24).getVideoTracks(),...recDest.stream.getAudioTracks()]);
+  recV=record(s,['video/mp4;codecs=avc1,mp4a','video/webm;codecs=vp8,opus','video/webm'],'video',$('recV'),()=>recV=null);
+};
+$('undo').onclick=()=>strings.pop();
+$('clear').onclick=()=>strings=[];
+$('home').onclick=()=>{recA?.stop();recV?.stop();go('menu')};
 
-$('go').onclick = async () => {
-  const btn = $('go'), err = $('err');
-  btn.disabled = true; err.textContent = '';
-  let stream, step = 'camera';
-  try {
-    ac ||= new AudioContext();
-    ac.resume();
-    if (!out){ out = ac.createDynamicsCompressor(); out.connect(ac.destination); }
-    btn.textContent = 'منتظر اجازه‌ی دوربین…';
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:640, height:480}});
-    video.srcObject = stream;
-    await video.play();
-    step = 'model';
-    btn.textContent = 'در حال دانلود مدل تشخیص دست…';
-    const {HandLandmarker, FilesetResolver} = await import(VER + '/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks(VER + '/wasm');
-    landmarker = await HandLandmarker.createFromOptions(files, {
-      baseOptions:{modelAssetPath:MODEL, delegate:'GPU'}, runningMode:'VIDEO', numHands:2
-    });
-    $('intro').hidden = true;
-    $('bar').style.display = 'flex';
-    frame();
-  } catch (e) {
-    console.error(e);
-    stream?.getTracks().forEach(t => t.stop());
-    err.textContent = step === 'camera'
-      ? 'دوربین باز نشد. اجازه‌ی دوربین رو بده و فایل رو با Chrome یا Edge باز کن.'
-      : 'مدل تشخیص دست دانلود نشد. اینترنت یا VPN رو چک کن و دوباره بزن.';
-    btn.disabled = false;
-    btn.textContent = 'دوباره امتحان کن';
+$('start').onclick=async()=>{
+  const btn=$('start'),status=$('status');
+  btn.disabled=true;status.textContent='در حال آماده‌سازی…';
+  let step='camera';
+  try{
+    audio();
+    if(!video.srcObject)video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}}});
+    step='model';status.textContent='در حال دانلود مدل تشخیص دست…';
+    if(!landmarker){
+      const {HandLandmarker,FilesetResolver}=await import(VER+'/vision_bundle.mjs');
+      const files=await FilesetResolver.forVisionTasks(VER+'/wasm');
+      landmarker=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+    }
+    go('play');await video.play();resize();status.textContent='';
+    if(!looping){looping=true;requestAnimationFrame(frame)}
+  }catch(e){
+    console.error(e);go('menu');
+    status.textContent=step=='camera'?'دوربین باز نشد؛ اجازه‌ی دوربین رو بده.':'مدل دانلود نشد؛ VPN رو چک کن و دوباره بزن.';
   }
+  btn.disabled=false;
 };
 </script>
 </body>
