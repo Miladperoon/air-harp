@@ -232,6 +232,10 @@ function crosses(p,q,a,b){
 }
 function pluck(st,speed,at,now){
   sound(st.n,Math.min(1,speed/2000));st.hit=now;st.last=now;
+  const dx=st.b.x-st.a.x,dy=st.b.y-st.a.y,len=Math.hypot(dx,dy)||1;
+  st.t=Math.max(.12,Math.min(.88,((at.x-st.a.x)*dx+(at.y-st.a.y)*dy)/(len*len)));
+  const side=Math.sign((at.y-st.a.y)*dx-(at.x-st.a.x)*dy)||1;
+  st.pull=side*(18+Math.min(1,speed/2000)*45);
   for(let i=0;i<+S.sparks&&parts.length<180;i++){
     const t=Math.random();
     const p=i%2?at:{x:st.a.x+(st.b.x-st.a.x)*t,y:st.a.y+(st.b.y-st.a.y)*t};
@@ -258,7 +262,7 @@ function update(res,now){
     draft=null;
   }
   const seen=new Set();
-  hands.forEach((h,i)=>{for(const t of [8,12,16,20]){
+  hands.forEach((h,i)=>{for(const t of [4,8,12,16,20]){
     const key=i+'-'+t,cur=h[t],old=prev.get(key);
     seen.add(key);prev.set(key,{x:cur.x,y:cur.y,time:now});
     if(!old||draft||pinch[i]||now-old.time>250||dist(old,cur)>W/2)continue;
@@ -269,25 +273,33 @@ function update(res,now){
 }
 function coil(st,now){
   const dx=st.b.x-st.a.x,dy=st.b.y-st.a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-  const age=st.hit?(now-st.hit)/1000:9,amp=age<2?20*Math.exp(-age*3):0;
-  const steps=Math.min(220,len/3|0);
-  g.beginPath();
-  for(let i=0;i<=steps;i++){
-    const t=i/steps,o=Math.sin(t*len/12*6.2832)*3.5*Math.min(1,t*12,(1-t)*12)+Math.sin(t*Math.PI)*amp*Math.sin(now/14);
-    g.lineTo(st.a.x+dx*t+nx*o,st.a.y+dy*t+ny*o);
-  }
-  const col=st.n%2?S.cb:S.ca;
-  g.strokeStyle=col;g.globalAlpha=.18+amp/60;g.lineWidth=S.thick*5;g.stroke();
-  g.globalAlpha=.9;g.lineWidth=+S.thick;g.stroke();
-  g.strokeStyle='#fff';g.lineWidth=S.thick*.4;g.stroke();
+  const age=st.hit?(now-st.hit)/1000:9;
+  // pulled aside, then snaps back and vibrates
+  const off=age>1.5?0:age<.05?st.pull*age/.05:st.pull*Math.exp(-(age-.05)*4)*Math.cos((age-.05)*95);
+  const t=st.t||.5,px=st.a.x+dx*t+nx*off,py=st.a.y+dy*t+ny*off;
+  g.beginPath();g.moveTo(st.a.x,st.a.y);g.lineTo(px,py);g.lineTo(st.b.x,st.b.y);
+  const col=st.n%2?S.cb:S.ca,w=+S.thick;
+  g.strokeStyle=col;g.globalAlpha=.15+Math.abs(off)/150;g.lineWidth=w*5;g.stroke();
+  g.globalAlpha=1;g.lineWidth=w*1.3;g.stroke();
+  g.strokeStyle='#fff';g.lineWidth=w*.5;g.stroke();
+  g.setLineDash([1.5,3]);g.lineWidth=w*1.3;g.globalAlpha=.5;g.stroke();g.setLineDash([]);
   g.globalAlpha=1;g.fillStyle='#fff';
   for(const p of [st.a,st.b]){g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill()}
+}
+const BONES=[[0,1,2,3,4],[0,5,6,7,8],[9,10,11,12],[13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+function skeleton(h){
+  g.strokeStyle='#ff2d3f';g.lineWidth=3;g.lineCap=g.lineJoin='round';
+  g.beginPath();
+  for(const chain of BONES)chain.forEach((i,k)=>k?g.lineTo(h[i].x,h[i].y):g.moveTo(h[i].x,h[i].y));
+  g.stroke();
+  g.fillStyle='#35ff6b';
+  h.forEach((p,i)=>{g.beginPath();g.arc(p.x,p.y,i&&i%4==0?7:4,0,7);g.fill()});
 }
 function frame(now){
   if($('play').hidden){looping=false;return}
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;
-  if(video.readyState>=2&&video.currentTime!==lastT&&now-lastDet>=cost*1.4){
+  if(video.readyState>=2&&video.currentTime!==lastT&&now-lastDet>=cost){
     lastT=video.currentTime;lastDet=now;
     const t0=performance.now();
     update(landmarker.detectForVideo(video,t0),t0);
@@ -304,8 +316,7 @@ function frame(now){
     g.drawImage(sprites[p.c],p.x-p.r/2,p.y-p.r/2,p.r,p.r);
   }
   g.globalAlpha=1;g.globalCompositeOperation='source-over';
-  g.fillStyle=S.ca;
-  for(const h of hands)for(const i of [4,8,12,16,20]){g.beginPath();g.arc(h[i].x,h[i].y,5,0,7);g.fill()}
+  for(const h of hands)skeleton(h);
   $('hint').textContent=hands.length?'':'دست‌هات رو جلوی دوربین بیار ✋';
   if(recV)compose();
 }
@@ -352,12 +363,12 @@ $('start').onclick=async()=>{
   let step='camera';
   try{
     audio();
-    if(!video.srcObject)video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}}});
+    if(!video.srcObject)video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}});
     step='model';status.textContent='در حال دانلود مدل تشخیص دست…';
     if(!landmarker){
       const {HandLandmarker,FilesetResolver}=await import(VER+'/vision_bundle.mjs');
       const files=await FilesetResolver.forVisionTasks(VER+'/wasm');
-      landmarker=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+      landmarker=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.4,minHandPresenceConfidence:.4,minTrackingConfidence:.4});
     }
     go('play');await video.play();resize();status.textContent='';
     if(!looping){looping=true;requestAnimationFrame(frame)}
